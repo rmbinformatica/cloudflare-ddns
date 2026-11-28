@@ -1,5 +1,7 @@
 # Cloudflare DDNS
 
+**Português (Brasil)** | [English](README.en.md)
+
 ![Versão](https://img.shields.io/badge/vers%C3%A3o-1.2.0-blue)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
 [![Tests](https://github.com/rmbinformatica/cloudflare-ddns/actions/workflows/tests.yml/badge.svg)](https://github.com/rmbinformatica/cloudflare-ddns/actions/workflows/tests.yml)
