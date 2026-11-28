@@ -1,0 +1,13 @@
+# Local configuration and credentials
+config.ini
+cfg_atualiza-ip.ini
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Logs
+*.log
