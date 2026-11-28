@@ -20,7 +20,7 @@
 """Lightweight Dynamic DNS updater for Cloudflare."""
 
 __author__ = "Renato Monteiro Batista"
-__maintainer__ = "RMB Informática"
+__maintainer__ = "rmbinformatica.com"
 __license__ = "MIT"
 __version__ = "1.2.0"
 __url__ = "https://github.com/rmbinformatica/cloudflare-ddns"
