@@ -1,6 +1,6 @@
 # Cloudflare DDNS
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.1.0-blue)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.2.0-blue)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
 [![Tests](https://github.com/rmbinformatica/cloudflare-ddns/actions/workflows/tests.yml/badge.svg)](https://github.com/rmbinformatica/cloudflare-ddns/actions/workflows/tests.yml)
 
@@ -30,6 +30,7 @@ Desenvolvido por [Renato Monteiro Batista](https://github.com/renatomb) e mantid
 - Múltiplos registros, zonas, domínios e contas em um único arquivo INI.
 - Autenticação por API Token com escopo restrito e compatibilidade com a Global API Key.
 - Credenciais por seção, diretamente no INI ou por variáveis de ambiente.
+- Busca automática do Record ID por nome e tipo quando omitido, com criação opcional via `--create-record`.
 - Consulta do registro existente antes de atualizar: se o endereço não mudou, nenhuma alteração é enviada.
 - Atualização parcial via PATCH, enviando apenas o novo endereço IP e preservando as demais propriedades do registro.
 - Validação do IP público e conferência do identificador, nome e tipo do registro antes da escrita.
@@ -42,7 +43,7 @@ Desenvolvido por [Renato Monteiro Batista](https://github.com/renatomb) e mantid
 
 1. O script lê o arquivo de configuração.
 2. Obtém e valida o endereço público da família IP correspondente.
-3. Consulta o registro DNS na API da Cloudflare e confere se corresponde à configuração.
+3. Consulta o registro DNS na API da Cloudflare (por ID ou nome e tipo). Se não existir, pode criá-lo mediante `--create-record`.
 4. Compara os endereços. Se forem iguais, não altera o registro.
 5. Se forem diferentes, envia apenas o campo content por PATCH e verifica a resposta.
 6. Registra o resultado e processa a próxima seção.
@@ -54,7 +55,7 @@ Cada execução termina após processar as seções selecionadas. Para atualiza�
 - Python 3.10 ou superior (versões 3.10 e 3.13 incluídas na matriz de testes do projeto).
 - Biblioteca Python requests.
 - Conectividade HTTPS com a API da Cloudflare e os serviços de descoberta de IP.
-- Uma zona DNS administrada pela Cloudflare, com registros A ou AAAA previamente criados.
+- Uma zona DNS administrada pela Cloudflare. Os registros A ou AAAA podem ser criados pelo script com `--create-record`.
 - Acesso autorizado à API da Cloudflare.
 
 ## Instalação
@@ -102,7 +103,7 @@ Nos exemplos seguintes, o comando python pressupõe que o ambiente virtual estej
    - **TTL:** defina conforme sua necessidade.
 5. Salve o registro.
 
-O script atualiza registros existentes; não cria nem exclui registros. Para dual-stack, crie um registro A e outro AAAA, mesmo quando os dois utilizarem o mesmo nome DNS.
+Se preferir, pule a criação manual: use `--create-record` conforme os exemplos adiante. Para dual-stack, configure um registro A e outro AAAA, mesmo quando ambos utilizarem o mesmo nome. O script não exclui registros.
 
 ### 2. Obtenha o Zone ID
 
@@ -152,7 +153,7 @@ Referência oficial: [Create API token](https://developers.cloudflare.com/fundam
 
 O Record ID identifica um registro DNS específico dentro da zona. Os registros A e AAAA têm IDs diferentes, ainda que possuam o mesmo nome.
 
-Para localizá-lo, consulte a API da Cloudflare após instalar as dependências. O exemplo abaixo funciona no terminal do Python em Linux, macOS e Windows e solicita o token sem exibi-lo na tela.
+Este campo agora é opcional: deixe `record_id` vazio para que o atualizador localize um registro pelo nome e tipo. Caso existam vários registros com o mesmo nome e tipo, informe o ID exato. Para consultá-lo manualmente, use o utilitário interativo abaixo, que solicita o token sem exibi-lo na tela.
 
 Execute o script `get-record-id.py`:
 
@@ -163,11 +164,11 @@ python get-record-id.py
 Forneça as informações solicitadas, exemplo de resposta (valores fictícios):
 
 ~~~text
-Sucesso: True
-[('00000000000000000000000000000001', 'A', 'vpn.example.com', '192.0.2.10')]
+Record ID: 00000000000000000000000000000001
+Tipo: A | Nome: vpn.example.com | IP: 192.0.2.10
 ~~~
 
-O primeiro campo é o Record ID. Se houver vários resultados, selecione o registro correto conferindo também o endereço atual. Se não houver resultados, confira o nome DNS completo, o tipo, a zona e a existência do registro.
+Copie o valor exibido em Record ID para o INI, se desejar. Se houver vários resultados, selecione o registro correto conferindo também o endereço atual. Se não houver resultados, confira o nome DNS completo, o tipo, a zona e a existência do registro.
 
 Referência oficial: [List DNS Records](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/).
 
@@ -175,14 +176,14 @@ Referência oficial: [List DNS Records](https://developers.cloudflare.com/api/re
 
 Copie [config.example.ini](config.example.ini) para config.ini e edite os valores de acordo com sua instalação. Salve o arquivo em UTF-8.
 
-Cada seção do INI representa um registro DNS existente. Os identificadores nos exemplos são fictícios e devem ser substituídos pelos IDs reais, de 32 caracteres hexadecimais.
+Cada seção do INI representa um registro DNS. Os identificadores nos exemplos são fictícios e devem ser substituídos pelos IDs reais, de 32 caracteres hexadecimais.
 
 ### Campos disponíveis
 
 | Campo | Descrição |
 | --- | --- |
 | zone_id | Identificador da zona Cloudflare. Obrigatório. |
-| record_id | Identificador do registro DNS. Obrigatório. |
+| record_id | Identificador do registro DNS. Opcional; vazio ou ausente ativa a busca por nome e tipo. |
 | host_record | Nome DNS completo, por exemplo vpn.example.com. Obrigatório. |
 | record_type | A ou AAAA. Opcional se o nome da seção terminar em ipv4 ou ipv6. |
 | api_token | Token informado diretamente no INI. |
@@ -192,7 +193,7 @@ Cada seção do INI representa um registro DNS existente. Os identificadores nos
 | x_auth_email_env | Nome da variável de ambiente que contém o e-mail. |
 | x_auth_key_env | Nome da variável de ambiente que contém a Global API Key. |
 
-Configure apenas api_token ou api_token_env, nunca ambos simultaneamente. O mesmo vale para cada par de campos legados. Um API Token configurado tem prioridade sobre as credenciais legadas; remova os campos antigos após a migração.
+**Escolha uma forma de informar o token:** use `api_token = SEU_API_TOKEN` para colar o token diretamente no INI local ou `api_token_env = CLOUDFLARE_API_TOKEN` para indicar o nome de uma variável de ambiente previamente definida. Comente ou remova a outra opção; não utilize ambas simultaneamente. O mesmo vale para cada par de campos legados. Um API Token configurado tem prioridade sobre as credenciais legadas; remova os campos antigos após a migração.
 
 Sem record_type, a família IP é inferida pelo sufixo ipv4 ou ipv6 do nome da seção. Com record_type, o tipo explícito prevalece.
 
@@ -292,7 +293,35 @@ x_auth_email = usuario@example.com
 x_auth_key = SUA_GLOBAL_API_KEY
 ~~~
 
-O método legado continua funcionando na versão 1.1.0. O script emite um aviso recomendando a utilização de um API Token restrito.
+O método legado continua funcionando. O script emite um aviso recomendando a utilização de um API Token restrito.
+
+### Exemplo 6 — Localizar ou criar um registro automaticamente
+
+~~~ini
+[novo_ipv4]
+zone_id = 00000000000000000000000000000001
+record_id =
+host_record = novo.example.com
+api_token = SEU_API_TOKEN
+~~~
+
+Com `record_id` vazio, o script pesquisa o nome completo e o tipo na zona informada. Se encontrar exatamente um registro, atualiza-o normalmente; se encontrar vários, exige o Record ID para evitar alterar o registro errado.
+
+Para simular a criação:
+
+~~~bash
+python cloudflare_ddns.py -s novo_ipv4 --create-record --dry-run
+~~~
+
+Para criar o registro se ainda não existir (ou atualizar se já existir):
+
+~~~bash
+python cloudflare_ddns.py -s novo_ipv4 --create-record
+~~~
+
+A criação usa o IP público descoberto, TTL automático e **DNS only** (proxy desativado). Ajuste o proxy e TTL no painel posteriormente, se necessário; as próximas atualizações preservarão essas propriedades. O script informa o ID encontrado ou criado nos logs e não modifica o INI. Você pode deixar o ID vazio para localizar o registro em cada execução.
+
+Se um ID explicitamente informado deixou de existir, `--create-record` permite procurar novamente por nome e tipo após uma resposta de registro não encontrado. Corrija o ID no INI ou deixe-o vazio para futuras execuções. Erros de autenticação, permissão ou rede não são tratados como ausência de registro. Sem a opção, nenhum registro é criado.
 
 ### Migração do script antigo
 
@@ -332,6 +361,7 @@ python cloudflare_ddns.py
 | -s, --section SEÇÃO | Processa apenas a seção indicada. Pode ser repetido. |
 | --timeout SEGUNDOS | Timeout positivo de conexão/leitura por requisição HTTP. Padrão: 10 segundos. |
 | --dry-run | Consulta os serviços e a API, mas não altera o DNS. |
+| --create-record | Cria um registro ausente após consulta por nome e tipo. Pode ser combinado com --dry-run. |
 | --log-file ARQUIVO | Acrescenta os logs a um arquivo, além da saída padrão de diagnóstico (stderr). |
 | -v, --verbose | Ativa mensagens de diagnóstico detalhadas. |
 
@@ -380,7 +410,7 @@ Combinar opções:
 python cloudflare_ddns.py -c cliente01.ini -s vpn_ipv4 --timeout 15 --log-file cliente01.log
 ~~~
 
-O modo dry-run exige conexão de rede, credenciais válidas e registros existentes, assim como a execução normal. Ele verifica a configuração e informa o que seria alterado, mas não testa a permissão efetiva de escrita nem envia PATCH.
+O modo dry-run exige conexão de rede e credenciais válidas. Ele informa o que seria atualizado ou, com --create-record, criado, mas não testa a permissão efetiva de escrita nem envia PATCH ou POST.
 
 ### Logs
 
@@ -471,6 +501,9 @@ Se utilizar api_token_env, certifique-se de que a conta e o ambiente da tarefa t
 | Environment variable ... is missing or empty | Defina a variável no ambiente do processo que executa o script. |
 | HTTP status 401 ou 403 | Verifique a credencial, a validade, o escopo da zona, as permissões DNS e eventuais restrições de origem. |
 | HTTP status 404 | Confira os identificadores da zona e do registro. |
+| DNS record not found | Confira o nome e tipo ou use --create-record para criar o registro. |
+| Multiple matching DNS records | Consulte get-record-id.py e informe o Record ID exato no INI. |
+| Acesso negado (get-record-id.py) | Confira validade, escopo e permissões DNS Read/Edit do token; o utilitário informa o código HTTP e eventuais códigos da Cloudflare. |
 | HTTP status 429 | Reduza a frequência de execução e verifique os limites da API. |
 | Could not discover a valid public IPv4/IPv6 address | Verifique a conectividade da família IP, o firewall e o acesso aos serviços externos. |
 | Cloudflare record ... does not match configuration | Confira o ID, o nome DNS completo e o tipo do registro. |

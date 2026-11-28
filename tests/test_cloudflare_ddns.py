@@ -1,5 +1,6 @@
 import configparser
 import ipaddress
+import importlib.util
 import os
 import tempfile
 import unittest
@@ -185,6 +186,108 @@ class TestDDNS(unittest.TestCase):
                 self.assertEqual(update.call_count, 1)
             args = ddns.parse_args(["-c", str(path), "-s", "unknown"])
             self.assertEqual(ddns.run(args, self.session), 2)
+
+    def test_lookup_without_id(self):
+        cfg = section()
+        del cfg["record_id"]
+        self.session.request.side_effect = [
+            response({"ip": PUBLIC4}),
+            response({"success": True, "result": [cf().json()["result"]]})]
+        self.assertEqual(ddns.update_record(self.session, "host_ipv4", cfg, {}, 2),
+                         "unchanged")
+
+    def test_create_requires_flag(self):
+        cfg = section()
+        cfg["record_id"] = ""
+        self.session.request.side_effect = [
+            response({"ip": PUBLIC4}), response({"success": True, "result": []})]
+        with self.assertRaisesRegex(ddns.DDNSError, "--create-record"):
+            ddns.update_record(self.session, "host_ipv4", cfg, {}, 2)
+        self.assertEqual(self.session.request.call_count, 2)
+
+    def test_create_record(self):
+        cfg = section()
+        cfg["record_id"] = ""
+        self.session.request.side_effect = [
+            response({"ip": PUBLIC4}), response({"success": True, "result": []}), cf()]
+        self.assertEqual(ddns.update_record(self.session, "host_ipv4", cfg, {}, 2,
+                                            create_record=True), "created")
+        call = self.session.request.call_args
+        self.assertEqual(call.args[0], "POST")
+        self.assertEqual(call.kwargs["json"], {"name": HOST, "type": "A",
+                         "content": PUBLIC4, "ttl": 1, "proxied": False})
+
+    def test_dry_run_creation(self):
+        cfg = section()
+        cfg["record_id"] = ""
+        self.session.request.side_effect = [
+            response({"ip": PUBLIC4}), response({"success": True, "result": []})]
+        self.assertEqual(ddns.update_record(self.session, "host_ipv4", cfg, {}, 2,
+                                            True, True), "dry-run")
+        self.assertEqual(self.session.request.call_count, 2)
+
+    def test_create_ambiguous_record(self):
+        cfg = section()
+        cfg["record_id"] = ""
+        record = cf().json()["result"]
+        self.session.request.side_effect = [
+            response({"ip": PUBLIC4}),
+            response({"success": True, "result": [record, dict(record, id="c"*32)]})]
+        with self.assertRaisesRegex(ddns.DDNSError, "Multiple"):
+            ddns.update_record(self.session, "host_ipv4", cfg, {}, 2, create_record=True)
+        self.assertEqual(self.session.request.call_count, 2)
+
+    def test_missing_explicit_id_fallback(self):
+        self.session.request.side_effect = [
+            response({"ip": PUBLIC4}), response({"errors": [{"code": 81044}]}, 404),
+            response({"success": True, "result": []}), cf()]
+        self.assertEqual(ddns.update_record(self.session, "host_ipv4", section(), {}, 2,
+                                            create_record=True), "created")
+
+    def test_auth_error_never_creates(self):
+        for status in (401, 403, 429, 500):
+            with self.subTest(status=status):
+                self.session.reset_mock()
+                self.session.request.side_effect = [
+                    response({"ip": PUBLIC4}), response({"errors": [{"code": 10000}]}, status)]
+                with self.assertRaises(ddns.CloudflareHTTPError):
+                    ddns.update_record(self.session, "host_ipv4", section(), {}, 2,
+                                       create_record=True)
+                self.assertEqual(self.session.request.call_count, 2)
+
+    def test_lookup_failure_never_creates(self):
+        cfg = section()
+        cfg["record_id"] = ""
+        self.session.request.side_effect = [
+            response({"ip": PUBLIC4}), response({"success": False, "result": []})]
+        with self.assertRaises(ddns.DDNSError):
+            ddns.update_record(self.session, "host_ipv4", cfg, {}, 2, create_record=True)
+        self.assertEqual(self.session.request.call_count, 2)
+
+    def test_lookup_pagination(self):
+        record = cf().json()["result"]
+        self.session.request.side_effect = [
+            response({"success": True, "result": [record], "result_info": {"total_pages": 2}}),
+            response({"success": True, "result": [dict(record, id="c"*32)],
+                      "result_info": {"total_pages": 2}})]
+        self.assertEqual(len(ddns.list_records(self.session, ZONE, HOST, "A", {}, 2)), 2)
+        self.assertEqual(self.session.request.call_args.kwargs["params"]["page"], 2)
+
+    def test_lookup_helper_forbidden(self):
+        spec = importlib.util.spec_from_file_location(
+            "get_record_id", Path(ddns.__file__).with_name("get-record-id.py"))
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        with patch("builtins.input", side_effect=[ZONE, HOST, "A"]), \
+             patch.object(helper, "getpass", return_value="secret-token"), \
+             patch.object(helper, "list_records",
+                          side_effect=ddns.CloudflareHTTPError(403, [10000])), \
+             patch("sys.stderr") as stderr:
+            self.assertEqual(helper.main(), 1)
+            output = "".join(call.args[0] for call in stderr.write.call_args_list)
+            self.assertIn("Acesso negado", output)
+            self.assertIn("10000", output)
+            self.assertNotIn("secret-token", output)
 
     def test_invalid_timeout(self):
         for value in ("0", "-1", "nan", "inf", "bad"):
