@@ -1,6 +1,6 @@
 # Cloudflare DDNS
 
-[Português (Brasil)](README.md) | [English](README.en.md) | [Italiano](README.it.md) | **Français** | [Deutsch](README.de.md)
+[Português (Brasil)](README.md) | [English](README.en.md) | [Italiano](README.it.md) | **Français** | [Deutsch](README.de.md) | [Español](README.es.md)
 
 ![Version](https://img.shields.io/badge/version-1.2.0-blue)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
