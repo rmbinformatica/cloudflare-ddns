@@ -454,6 +454,8 @@ Exemplo para executar a cada cinco minutos:
 
 Ajuste os caminhos e utilize uma conta sem privilégios administrativos, com acesso de leitura à configuração e de escrita ao arquivo de log. Caso use variáveis de ambiente, disponibilize-as de forma segura para o processo iniciado pelo cron; a sessão interativa não é herdada automaticamente.
 
+Utilize nosso [Gerador Online de Crontab](https://rmbinformatica.com.br/crontab/) para uma gerar outras configurações de agendamento.
+
 ### Windows (Agendador de Tarefas)
 
 1. Abra o **Agendador de Tarefas** (taskschd.msc).
